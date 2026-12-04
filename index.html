@@ -171,20 +171,12 @@ td{padding:11px 10px;border-bottom:1px solid #f0f2f5;vertical-align:middle}td .i
 #progress.run{animation:load .55s var(--ease)}
 @keyframes load{0%{transform:scaleX(0);opacity:1}75%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}}
-@keyframes grow-y{from{transform:scaleY(0)}}
-@keyframes grow-x{from{transform:scaleX(0)}}
 @keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}}
 @keyframes fade{from{opacity:0}}
-.view.enter>*{animation:rise .45s var(--ease) backwards}
-.view.enter>:nth-child(3){animation-delay:.05s}.view.enter>:nth-child(4){animation-delay:.1s}.view.enter>:nth-child(5){animation-delay:.15s}.view.enter>:nth-child(n+6){animation-delay:.2s}
-.view.enter .kpis>*,.view.enter .reports>*,.view.enter .cats>*{animation:rise .5s var(--ease) backwards}
-.view.enter :is(.kpis,.reports,.cats)>:nth-child(2){animation-delay:.06s}.view.enter :is(.kpis,.reports,.cats)>:nth-child(3){animation-delay:.12s}.view.enter :is(.kpis,.reports,.cats)>:nth-child(4){animation-delay:.18s}.view.enter :is(.kpis,.reports,.cats)>:nth-child(n+5){animation-delay:.24s}
-.view.enter .col i,.view.enter .minibars i{transform-origin:bottom;animation:grow-y .7s var(--ease) .15s backwards}
-.view.enter .meter i{transform-origin:left;animation:grow-x .8s var(--ease) .15s backwards}
 .dropdown{animation:pop .2s var(--ease)}.overlay{animation:fade .2s}.modal{animation:pop .28s var(--ease)}.toast{animation:rise .3s var(--ease)}
 @media(max-width:1024px){.sidebar{transition:transform .35s var(--ease),visibility 0s .35s}.drawer .sidebar{transition:transform .35s var(--ease),visibility 0s}.drawer .scrim{animation:fade .3s}.collapsed .sidebar nav a.nav:not(.on):hover{padding-left:19px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media print{#progress{display:none}}
+@media print{#progress{display:none}#view [style*="opacity"]{opacity:1!important}}
 
 </style>
 </head>
@@ -556,6 +548,72 @@ window.SEED_SCHEDULES = (function () {
 
 </script>
 <script>
+/* Transisi konten */
+(function () {
+  var EASE = 'cubic-bezier(.22,1,.36,1)';
+  var still = function () { return !Element.prototype.animate || matchMedia('(prefers-reduced-motion: reduce)').matches; };
+  var all = function (r, s) { return Array.prototype.slice.call(r.querySelectorAll(s)); };
+  var run = function (el, from, ms, delay, to) { return el.animate([from, to || { opacity: 1, transform: 'none' }], { duration: ms, delay: delay || 0, easing: EASE, fill: 'backwards' }); };
+  var observer = null, leaving = null, timer = 0;
+
+  /* Angka KPI berjalan dari nol */
+  function count(el) {
+    var text = el.textContent, m = text.match(/^([\d.]+)(%?)$/); if (!m) return;
+    var end = Number(m[1].replace(/\./g, '')), start = null;
+    el.dataset.final = text;
+    var step = function (t) {
+      if (start === null) start = t;
+      var k = Math.min(1, (t - start) / 900), v = Math.round(end * (1 - Math.pow(1 - k, 3)));
+      el.textContent = k < 1 ? v.toLocaleString('id-ID') + m[2] : text;
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    el.textContent = '0' + m[2]; requestAnimationFrame(step);
+  }
+  function reveal(el, delay) {
+    el.style.opacity = '';
+    run(el, { opacity: 0, transform: 'translateY(34px) scale(.97)' }, 620, delay);
+    all(el, '.col i,.minibars i').forEach(function (b, i) { b.style.transformOrigin = 'bottom'; run(b, { transform: 'scaleY(0)' }, 700, delay + 180 + i * 45, { transform: 'none' }); });
+    all(el, '.meter i').forEach(function (b, i) { b.style.transformOrigin = 'left'; run(b, { transform: 'scaleX(0)' }, 800, delay + 200 + i * 70, { transform: 'none' }); });
+    all(el, 'svg.spark').forEach(function (s) { run(s, { clipPath: 'inset(0 100% 0 0)' }, 1000, delay + 200, { clipPath: 'inset(0 0% 0 0)' }); });
+    all(el, 'tbody tr,.feed li,.rank li,.day,.cell').forEach(function (r, i) { run(r, { opacity: 0, transform: 'translateX(-14px)' }, 420, delay + 140 + Math.min(i, 14) * 40); });
+    all(el, '.kpi-val strong').forEach(count);
+  }
+  window.Motion = {
+    /* Halaman lama keluar dulu, lalu halaman baru digambar */
+    swap: function (view, draw) {
+      clearTimeout(timer); if (leaving) { leaving.cancel(); leaving = null; }
+      if (still() || !view.firstChild) { view.style.pointerEvents = ''; draw(); return; }
+      view.style.pointerEvents = 'none';
+      leaving = view.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-14px) scale(.99)' }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
+      timer = setTimeout(function () { leaving.cancel(); leaving = null; view.style.pointerEvents = ''; draw(); }, 150);
+    },
+    /* Konten masuk bertahap; yang di bawah layar muncul saat digulir */
+    enter: function (view) {
+      if (observer) observer.disconnect();
+      if (still()) return;
+      var items = all(view, ':scope > *:not(.grid-two):not(.grid-main):not(.kpis):not(.reports):not(.cats), .kpis > *, .reports > *, .cats > *, .grid-two > *, .grid-main > .card, .stack > *');
+      var order = 0, seen = [];
+      observer = window.IntersectionObserver ? new IntersectionObserver(function (list) {
+        var n = 0; list.forEach(function (x) { if (x.isIntersecting) { observer.unobserve(x.target); reveal(x.target, n++ * 80); } });
+      }, { threshold: .08 }) : null;
+      items.forEach(function (el) {
+        if (observer && el.getBoundingClientRect().top > innerHeight - 40) { el.style.opacity = 0; observer.observe(el); }
+        else seen.push(el);
+      });
+      seen.forEach(function (el) { reveal(el, Math.min(order++, 12) * 60); });
+    },
+    /* Pergantian filter, halaman tabel, atau tampilan */
+    refresh: function (view) {
+      if (observer) observer.disconnect();
+      if (still()) return;
+      all(view, '.reports > *, tbody tr, .feed li, .month .cell, .empty').forEach(function (el, i) { run(el, { opacity: 0, transform: 'translateY(16px) scale(.98)' }, 400, Math.min(i, 12) * 35); });
+    }
+  };
+  window.addEventListener('beforeprint', function () { all(document, '#view [style*="opacity"]').forEach(function (el) { el.style.opacity = ''; }); });
+})();
+
+</script>
+<script>
 /* State, routing, dan interaksi */
 (function () {
   var U = UI, $ = U.$, e = U.esc, KEY = 'tasbt.v1';
@@ -617,8 +675,8 @@ window.SEED_SCHEDULES = (function () {
     movePill();
   }
   function animatePage() {
-    var v = $('#view'), bar = $('#progress');
-    void v.offsetWidth; v.classList.add('enter');
+    var bar = $('#progress');
+    Motion.enter($('#view'));
     bar.classList.remove('run'); void bar.offsetWidth; bar.classList.add('run');
   }
   function header() {
@@ -639,7 +697,6 @@ window.SEED_SCHEDULES = (function () {
     else if (p === 'reports/schedules') html = Pages.schedules(S);
     else if (Pages[p] && TITLES[p]) html = Pages[p](S);
     else html = Pages.notFound();
-    $('#view').classList.remove('enter');
     $('#view').innerHTML = crumbs() + html;
     document.title = (TITLES[p] || (p.indexOf('reports/view') === 0 ? 'Detail Laporan' : 'Tidak ditemukan')) + ' · ' + CONFIG.appName;
   }
@@ -649,8 +706,10 @@ window.SEED_SCHEDULES = (function () {
     if (r.path === 'reports/library' && r.query.toString()) { var d = defaults().lib; d.mode = S.ui.lib.mode; ['q', 'cat', 'status'].forEach(function (k) { if (r.query.has(k)) d[k] = r.query.get(k); }); S.ui.lib = d; S.ui.page.lib = 1; }
     if (r.path.indexOf('reports/view/') === 0) { S.ui.detail.q = ''; S.ui.page.detail = 1; var x = S.find(r.path.split('/')[2]); if (x) { x.views++; save(); } }
     if (r.path.indexOf('/') > -1) S.open[r.path.split('/')[0]] = true;
-    drawer(false); $('#layer').innerHTML = ''; render(); window.scrollTo(0, 0); animatePage();
+    drawer(false); $('#layer').innerHTML = ''; closeMenu(); sidebar();
+    Motion.swap($('#view'), function () { render(); window.scrollTo(0, 0); animatePage(); });
   }
+  var update = function () { view(); Motion.refresh($('#view')); };
   var go = function (h) { if (location.hash === h) onRoute(); else location.hash = h; };
   var drawer = function (on) { $('#app').classList.toggle('drawer', on); };
 
@@ -698,13 +757,13 @@ window.SEED_SCHEDULES = (function () {
     notif: function (id, el) { var up = S.upcoming()[0]; S.read = true; save(); header(); menu($('.bell'), '<h4>Notifikasi</h4><a href="#/notifications">' + U.icon('inbox', 16) + '<span>Lihat semua notifikasi</span></a>' + (up ? '<a href="#/reports/schedules">' + U.icon('calendar-clock', 16) + '<span>Jadwal terdekat pukul ' + e(up.time) + '</span></a>' : '') + '<a href="#/reports/library?status=Review">' + U.icon('clock', 16) + '<span>' + S.reports.filter(function (r) { return r.status === 'Review'; }).length + ' laporan menunggu review</span></a><a href="#/reports/library?status=Draf">' + U.icon('file-text', 16) + '<span>' + S.reports.filter(function (r) { return r.status === 'Draf'; }).length + ' draf belum terbit</span></a>'); },
     profile: function (id, el) { menu(el, '<h4>' + e(CONFIG.user.email) + '</h4><a href="#/settings">' + U.icon('settings', 16) + 'Pengaturan akun</a><a href="#/help">' + U.icon('circle-help', 16) + 'Bantuan</a>' + item('log-out', 'Keluar', 'logout')); },
     logout: function () { U.modal('Keluar', '<p>Versi ini belum memiliki sistem login. Hubungkan layanan autentikasi untuk mengaktifkan fungsi keluar.</p>'); },
-    day: function (id) { S.ui.dash.day = id; S.ui.page.dash = 1; view(); },
-    week: function (id) { S.ui.dash.week += Number(id); var d = new Date(); d.setDate(d.getDate() + S.ui.dash.week * 7); S.ui.dash.day = U.iso(d); S.ui.page.dash = 1; view(); },
-    page: function (id, el) { S.ui.page[el.dataset.key] = Number(id); view(); },
-    cat: function (id) { S.ui.lib.cat = id; S.ui.page.lib = 1; clean(); view(); },
-    mode: function (id) { S.ui.lib.mode = id; S.ui.page.lib = 1; view(); },
-    'only-fav': function () { S.ui.lib.fav = !S.ui.lib.fav; S.ui.page.lib = 1; view(); },
-    reset: function () { var m = S.ui.lib.mode; S.ui.lib = defaults().lib; S.ui.lib.mode = m; S.ui.page.lib = 1; clean(); view(); },
+    day: function (id) { S.ui.dash.day = id; S.ui.page.dash = 1; update(); },
+    week: function (id) { S.ui.dash.week += Number(id); var d = new Date(); d.setDate(d.getDate() + S.ui.dash.week * 7); S.ui.dash.day = U.iso(d); S.ui.page.dash = 1; update(); },
+    page: function (id, el) { S.ui.page[el.dataset.key] = Number(id); update(); },
+    cat: function (id) { S.ui.lib.cat = id; S.ui.page.lib = 1; clean(); update(); },
+    mode: function (id) { S.ui.lib.mode = id; S.ui.page.lib = 1; update(); },
+    'only-fav': function () { S.ui.lib.fav = !S.ui.lib.fav; S.ui.page.lib = 1; update(); },
+    reset: function () { var m = S.ui.lib.mode; S.ui.lib = defaults().lib; S.ui.lib.mode = m; S.ui.page.lib = 1; clean(); update(); },
     fav: function (id) { var r = S.find(id); r.favorite = !r.favorite; save(); view(); },
     new: function () { reportForm(); },
     edit: function (id) { reportForm(S.find(id)); },
@@ -737,8 +796,8 @@ window.SEED_SCHEDULES = (function () {
     'export-builder': function () { var b = S.ui.builder; exportReports(S.reports.filter(function (r) { return (b.cat === 'all' || r.category === b.cat) && (b.status === 'all' || r.status === b.status); })); },
     'use-template': function (id) { var t = Pages.TEMPLATES[id]; reportForm(null, { name: t[1], description: t[2], category: t[0], status: 'Draf', frequency: t[3], owner: CONFIG.user.name }); },
     're-export': function (id) { var x = S.exports.filter(function (v) { return v.id === id; })[0]; if (x) U.csv(x.name, x.rows); },
-    'cal-day': function (id) { S.ui.cal.day = id; view(); },
-    'cal-month': function (id) { S.ui.cal.month += Number(id); var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + S.ui.cal.month); S.ui.cal.day = S.ui.cal.month ? U.iso(d) : U.iso(new Date()); view(); },
+    'cal-day': function (id) { S.ui.cal.day = id; update(); },
+    'cal-month': function (id) { S.ui.cal.month += Number(id); var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + S.ui.cal.month); S.ui.cal.day = S.ui.cal.month ? U.iso(d) : U.iso(new Date()); update(); },
     'new-sched-cal': function () { S.ui.dash.day = S.ui.cal.day; schedForm(); },
     'src-new': function () { sourceForm(); },
     'src-edit': function (id) { sourceForm(source(id)); },
