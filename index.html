@@ -154,6 +154,38 @@ td{padding:11px 10px;border-bottom:1px solid #f0f2f5;vertical-align:middle}td .i
 @media(max-width:1024px){.collapsed .sidebar h6{font-size:10.5px;padding:13px 14px 4px}.collapsed .sidebar h6::after{display:none}}
 @media(max-width:620px){.month{gap:3px}.cell{min-height:50px;padding:3px}.matrix{font-size:10.5px;gap:13px 3px;grid-template-columns:minmax(0,1.3fr) repeat(4,minmax(0,1fr))}.matrix b{overflow-wrap:anywhere}}
 
+/* Transisi */
+:root{--ease:cubic-bezier(.22,1,.36,1)}
+.app{transition:grid-template-columns .35s var(--ease)}
+.sidebar nav{position:relative}
+.pill{position:absolute;left:0;top:0;border-radius:12px;background:linear-gradient(100deg,var(--red),#f0444a);box-shadow:0 7px 16px rgba(227,30,36,.26);pointer-events:none;opacity:0;transition:transform .42s var(--ease),width .3s var(--ease),height .3s var(--ease),opacity .2s}
+.sidebar nav .nav{position:relative;z-index:1;transition:color .25s,background-color .25s,padding .25s var(--ease)}
+.sidebar nav .nav.on{background:transparent;box-shadow:none;color:#fff}
+.sidebar nav a.nav:not(.on):hover{padding-left:19px}.collapsed .sidebar nav a.nav:not(.on):hover{padding-left:0}
+.nav .ic{transition:transform .25s var(--ease)}.nav:hover .ic:first-child{transform:scale(1.14)}
+.sub{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s var(--ease)}.sub.open{grid-template-rows:1fr}
+.sub-in{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:3px;visibility:hidden;opacity:0;transition:opacity .25s,visibility 0s .32s}
+.sub.open .sub-in{visibility:visible;opacity:1;transition:opacity .3s .05s,visibility 0s}
+.nav.parent>.ic:last-child{transition:transform .32s var(--ease)}
+#progress{position:fixed;top:0;left:0;height:3px;width:100%;background:linear-gradient(90deg,var(--red),var(--blue));transform-origin:left;transform:scaleX(0);opacity:0;z-index:80;pointer-events:none}
+#progress.run{animation:load .55s var(--ease)}
+@keyframes load{0%{transform:scaleX(0);opacity:1}75%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes grow-y{from{transform:scaleY(0)}}
+@keyframes grow-x{from{transform:scaleX(0)}}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+@keyframes fade{from{opacity:0}}
+.view.enter>*{animation:rise .45s var(--ease) backwards}
+.view.enter>:nth-child(3){animation-delay:.05s}.view.enter>:nth-child(4){animation-delay:.1s}.view.enter>:nth-child(5){animation-delay:.15s}.view.enter>:nth-child(n+6){animation-delay:.2s}
+.view.enter .kpis>*,.view.enter .reports>*,.view.enter .cats>*{animation:rise .5s var(--ease) backwards}
+.view.enter :is(.kpis,.reports,.cats)>:nth-child(2){animation-delay:.06s}.view.enter :is(.kpis,.reports,.cats)>:nth-child(3){animation-delay:.12s}.view.enter :is(.kpis,.reports,.cats)>:nth-child(4){animation-delay:.18s}.view.enter :is(.kpis,.reports,.cats)>:nth-child(n+5){animation-delay:.24s}
+.view.enter .col i,.view.enter .minibars i{transform-origin:bottom;animation:grow-y .7s var(--ease) .15s backwards}
+.view.enter .meter i{transform-origin:left;animation:grow-x .8s var(--ease) .15s backwards}
+.dropdown{animation:pop .2s var(--ease)}.overlay{animation:fade .2s}.modal{animation:pop .28s var(--ease)}.toast{animation:rise .3s var(--ease)}
+@media(max-width:1024px){.sidebar{transition:transform .35s var(--ease),visibility 0s .35s}.drawer .sidebar{transition:transform .35s var(--ease),visibility 0s}.drawer .scrim{animation:fade .3s}.collapsed .sidebar nav a.nav:not(.on):hover{padding-left:19px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{#progress{display:none}}
+
 </style>
 </head>
 <body>
@@ -165,6 +197,7 @@ td{padding:11px 10px;border-bottom:1px solid #f0f2f5;vertical-align:middle}td .i
     <main id="view" class="view" tabindex="-1"></main>
   </div>
 </div>
+<div id="progress" aria-hidden="true"></div>
 <div id="layer"></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <noscript><p style="padding:24px">Aktifkan JavaScript untuk memakai dashboard ini.</p></noscript>
@@ -554,17 +587,39 @@ window.SEED_SCHEDULES = (function () {
   var route = function () { var h = location.hash.replace(/^#\/?/, '').split('?'); return { path: h[0] || 'reports/library', query: new URLSearchParams(h[1] || '') }; };
   var initials = function () { return CONFIG.user.name.split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase(); };
 
-  function sidebar() {
-    var old = $('#sidebar').scrollTop;
-    var p = route().path;
-    var link = function (id, label, ic, cls) { var on = p === id || (id === 'reports/library' && p.indexOf('reports/view') === 0); return '<a class="nav ' + (cls || '') + (on ? ' on' : '') + '" href="#/' + id + '"' + (on ? ' aria-current="page"' : '') + ' title="' + label + '">' + (ic ? U.icon(ic) : '') + '<span>' + label + '</span></a>'; };
-    $('#sidebar').innerHTML = '<a class="brand" href="#/dashboard"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiNFMzFFMjQiLz48cGF0aCBkPSJNMTEgMTIuNWgxOE0yMCAxMi41VjI5IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNC41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4K" alt="" width="42" height="42"><span><b>' + e(CONFIG.appName) + '</b><small>' + e(CONFIG.tagline) + '</small></span></a><nav>' +
-      NAV.map(function (n) { if (n.h) return '<h6>' + n.h + '</h6>'; if (!n[3]) return link(n[0], n[1], n[2]); var within = p.indexOf(n[0] + '/') === 0, open = !!S.open[n[0]];
-        return '<button type="button" class="nav parent' + (within ? ' within' : '') + '" data-act="submenu" data-id="' + n[0] + '" aria-expanded="' + open + '" title="' + n[1] + '">' + U.icon(n[2]) + '<span>' + n[1] + '</span>' + U.icon('chevron-down', 15) + '</button><div class="sub"' + (open ? '' : ' hidden') + '>' + n[3].map(function (c) { return link(c[0], c[1], c[2], 'child'); }).join('') + '</div>'; }).join('') +
+  var pill, built = false;
+  function buildSidebar() {
+    var link = function (id, label, ic, cls) { return '<a class="nav ' + (cls || '') + '" href="#/' + id + '" data-nav="' + id + '" title="' + label + '">' + (ic ? U.icon(ic) : '') + '<span>' + label + '</span></a>'; };
+    $('#sidebar').innerHTML = '<a class="brand" href="#/dashboard"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCI+PHJlY3Qgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByeD0iMTEiIGZpbGw9IiNFMzFFMjQiLz48cGF0aCBkPSJNMTEgMTIuNWgxOE0yMCAxMi41VjI5IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNC41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4K" alt="" width="42" height="42"><span><b>' + e(CONFIG.appName) + '</b><small>' + e(CONFIG.tagline) + '</small></span></a><nav><i class="pill" aria-hidden="true"></i>' +
+      NAV.map(function (n) { if (n.h) return '<h6>' + n.h + '</h6>'; if (!n[3]) return link(n[0], n[1], n[2]);
+        return '<button type="button" class="nav parent" data-act="submenu" data-id="' + n[0] + '" title="' + n[1] + '">' + U.icon(n[2]) + '<span>' + n[1] + '</span>' + U.icon('chevron-down', 15) + '</button><div class="sub" data-sub="' + n[0] + '"><div class="sub-in">' + n[3].map(function (c) { return link(c[0], c[1], c[2], 'child'); }).join('') + '</div></div>'; }).join('') +
       '</nav><div class="help"><span class="tile red">' + U.icon('headset', 26) + '</span><b>Butuh bantuan?</b><p>Lihat panduan pemakaian.</p><a class="btn" href="#/help">Pusat Bantuan ' + U.icon('arrow-right', 14) + '</a></div>' +
-      '<button type="button" class="nav collapse" data-act="collapse">' + U.icon(S.collapsed ? 'panel-left-open' : 'panel-left-close') + '<span>Ciutkan menu</span></button>';
+      '<button type="button" class="nav collapse" data-act="collapse"></button>';
+    pill = $('.pill');
+    if (window.ResizeObserver) new ResizeObserver(movePill).observe($('#sidebar nav'));
+    built = true;
+  }
+  /* Sorotan merah yang meluncur ke menu aktif */
+  function movePill() {
+    var on = $('#sidebar .nav.on'), closed = on && on.closest('.sub:not(.open)');
+    if (!on || closed) { pill.style.opacity = 0; return; }
+    var a = on.getBoundingClientRect(), b = pill.parentNode.getBoundingClientRect();
+    pill.style.opacity = 1; pill.style.width = a.width + 'px'; pill.style.height = a.height + 'px';
+    pill.style.transform = 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px)';
+  }
+  function sidebar() {
+    if (!built) buildSidebar();
+    var p = route().path; if (p.indexOf('reports/view') === 0) p = 'reports/library';
+    document.querySelectorAll('#sidebar [data-nav]').forEach(function (a) { var on = a.dataset.nav === p; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    document.querySelectorAll('#sidebar [data-sub]').forEach(function (d) { var id = d.dataset.sub, open = !!S.open[id], btn = d.previousElementSibling; d.classList.toggle('open', open); btn.setAttribute('aria-expanded', open); btn.classList.toggle('within', p.indexOf(id + '/') === 0); });
+    $('#sidebar .collapse').innerHTML = U.icon(S.collapsed ? 'panel-left-open' : 'panel-left-close') + '<span>Ciutkan menu</span>';
     $('#app').classList.toggle('collapsed', S.collapsed);
-    $('#sidebar').scrollTop = old;
+    movePill();
+  }
+  function animatePage() {
+    var v = $('#view'), bar = $('#progress');
+    void v.offsetWidth; v.classList.add('enter');
+    bar.classList.remove('run'); void bar.offsetWidth; bar.classList.add('run');
   }
   function header() {
     $('#header').innerHTML = U.iconBtn('menu', 'Buka menu', 'drawer', '', 'only-mobile') + '<form id="global" class="search global" role="search">' + U.icon('search', 18) + '<input type="search" name="q" placeholder="Cari laporan…" aria-label="Cari laporan"></form>' +
@@ -584,6 +639,7 @@ window.SEED_SCHEDULES = (function () {
     else if (p === 'reports/schedules') html = Pages.schedules(S);
     else if (Pages[p] && TITLES[p]) html = Pages[p](S);
     else html = Pages.notFound();
+    $('#view').classList.remove('enter');
     $('#view').innerHTML = crumbs() + html;
     document.title = (TITLES[p] || (p.indexOf('reports/view') === 0 ? 'Detail Laporan' : 'Tidak ditemukan')) + ' · ' + CONFIG.appName;
   }
@@ -593,7 +649,7 @@ window.SEED_SCHEDULES = (function () {
     if (r.path === 'reports/library' && r.query.toString()) { var d = defaults().lib; d.mode = S.ui.lib.mode; ['q', 'cat', 'status'].forEach(function (k) { if (r.query.has(k)) d[k] = r.query.get(k); }); S.ui.lib = d; S.ui.page.lib = 1; }
     if (r.path.indexOf('reports/view/') === 0) { S.ui.detail.q = ''; S.ui.page.detail = 1; var x = S.find(r.path.split('/')[2]); if (x) { x.views++; save(); } }
     if (r.path.indexOf('/') > -1) S.open[r.path.split('/')[0]] = true;
-    drawer(false); $('#layer').innerHTML = ''; render(); window.scrollTo(0, 0);
+    drawer(false); $('#layer').innerHTML = ''; render(); window.scrollTo(0, 0); animatePage();
   }
   var go = function (h) { if (location.hash === h) onRoute(); else location.hash = h; };
   var drawer = function (on) { $('#app').classList.toggle('drawer', on); };
